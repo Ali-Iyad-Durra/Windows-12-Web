@@ -1,7 +1,7 @@
 # Windows-12-Web
 Windows 12 Web — A full desktop OS simulation inside the browser built with pure HTML, CSS &amp; Vanilla JS. Features Legacy CodeShift BIOS, OsStorage VFS, Gemini AI OS control, Task Manager with BSOD, and P2P collaboration.
 <p align="center">
-  <img src="assets/logo.png" width="96" alt="Windows 12 Web Logo" />
+  <img src="assets/banner.jpeg" width="96" alt="Windows 12 Web Logo" />
 </p>
 
 <h1 align="center">Windows 12 Web</h1>
