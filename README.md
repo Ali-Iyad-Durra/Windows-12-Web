@@ -1,6 +1,11 @@
 <h1 align="center">Windows 12 Web</h1>
 
 <p align="center">
+  <img src="https://readme-typing-svg.demolab.com?font=Fira+Code&weight=600&size=20&pause=1100&color=38BDF8&center=true&vCenter=true&width=620&lines=Zero+Frameworks.+Pure+HTML%2C+CSS+%26+JS;Legacy+BIOS+%7C+OsStorage+VFS+%7C+Real+BSOD;Live+Collab+%26+Desktop+Window+Manager;CodeShift+Studio+%E2%80%94+Windows+12+Web" alt="Typing SVG" />
+</p>
+
+
+<p align="center">
   A modern, lightweight, browser-based desktop operating system simulation built with pure HTML, CSS, and Vanilla JS under CodeShift Studio.
 </p>
 
