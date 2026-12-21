@@ -44,6 +44,13 @@
 
 ---
 
+## 📊 System Readiness
+
+![VFS](https://geps.dev/progress/100?label=OsStorage%20VFS&color=0078D4)
+![BSOD](https://geps.dev/progress/95?label=TaskMgr%20%26%20BSOD&color=0ea5e9)
+![Apps](https://geps.dev/progress/80?label=Built-in%20Apps&color=38bdf8)
+
+
 ## 🚀 Getting Started
 
 ### Option 1: Static / Live Server
