@@ -1,0 +1,14 @@
+Windows 12 Web — OsStorage
+==========================
+
+This folder is your real Windows user directory.
+
+  OsStorage/Desktop     → what shows on the desktop
+  OsStorage/Documents   → Notepad's default save location
+  OsStorage/Downloads   → every browser download lands here
+  OsStorage/Pictures    → Paint, Snipping Tool and Photos
+  OsStorage/Music       → Media Player
+
+Run the local server (node server.js) to read and write these files
+directly on disk. On static hosting the same tree is mirrored into the
+browser's IndexedDB, seeded from manifest.json.

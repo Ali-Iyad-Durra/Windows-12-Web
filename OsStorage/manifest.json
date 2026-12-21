@@ -1,0 +1,43 @@
+{
+  "version": 1,
+  "root": {
+    "name": "OsStorage",
+    "kind": "folder",
+    "children": [
+      {
+        "name": "Desktop",
+        "kind": "folder",
+        "children": []
+      },
+      {
+        "name": "Documents",
+        "kind": "folder",
+        "children": [
+          { "name": "notes.txt", "kind": "file", "type": "txt", "size": 241 },
+          { "name": "Welcome to OsStorage.txt", "kind": "file", "type": "txt", "size": 560 }
+        ]
+      },
+      {
+        "name": "Downloads",
+        "kind": "folder",
+        "children": [
+          { "name": "readme.md", "kind": "file", "type": "md", "size": 496 }
+        ]
+      },
+      {
+        "name": "Pictures",
+        "kind": "folder",
+        "children": [
+          { "name": "Aurora.svg", "kind": "file", "type": "svg", "size": 569 }
+        ]
+      },
+      {
+        "name": "Music",
+        "kind": "folder",
+        "children": [
+          { "name": "playlist.m3u", "kind": "file", "type": "m3u", "size": 60 }
+        ]
+      }
+    ]
+  }
+}

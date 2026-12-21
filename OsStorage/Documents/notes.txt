@@ -1,0 +1,6 @@
+Scratch notes
+=============
+
+This file lives in OsStorage/Documents, the default save location for
+Notepad. Edit it, save it, and the change is written straight to disk
+when the local server is running — or into IndexedDB on static hosting.

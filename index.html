@@ -1,0 +1,1006 @@
+<!--
+  When I first started this project, only God and I knew what I wrote.
+  A year later, only God knows.
+
+  أول ما بلشت هالمشروع كنت بس أنا والله بنعرف شو مكتوب هون，
+  هلق بعد مرور سنة ما عاد في غير الله بيعرف شو في جوا الكود.
+-->
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Windows 12 WebVersion</title>
+    <link rel="stylesheet" href="style.css" />
+
+    <!-- ============================================================
+         WINDOW GEOMETRY — single source of truth.
+         --taskbar-h is patched at runtime (see the boot script before
+         </body>) so the maximized height always matches the real
+         taskbar height instead of a hard-coded guess.
+         ============================================================ -->
+    <style id="shell-geometry">
+      :root {
+        --taskbar-h: 48px;
+      }
+
+      /* Windows float above the desktop but never above the taskbar.
+         `pointer-events: none` is essential: this layer covers the whole
+         desktop, so without it the layer itself (not .window) is what
+         elementFromPoint returns over the desktop and it swallows every
+         click meant for the desktop icons underneath. Only the windows
+         re-enable hit-testing. */
+      #window-layer {
+        position: absolute;
+        inset: 0;
+        z-index: 10;
+        pointer-events: none;
+      }
+      #window-layer > .window {
+        pointer-events: auto;
+      }
+      /* Desktop icons sit BELOW the window layer, so they must be reached
+         through it rather than competing with it. Give them their own
+         stacking level so they keep painting above the wallpaper and
+         stay clickable when no window covers them. */
+      #desktop-icons {
+        z-index: 5;
+      }
+
+      /* ---------- MAXIMIZED WINDOW: flush to top, flush to taskbar ---------- */
+      .window.maximized {
+        position: fixed !important;
+        top: 0 !important;
+        left: 0 !important;
+        right: auto !important;
+        bottom: auto !important;
+        width: 100vw !important;
+        height: calc(100vh - var(--taskbar-h)) !important;
+        max-width: none !important;
+        max-height: none !important;
+        min-width: 0 !important;
+        min-height: 0 !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        border: none !important;
+        border-radius: 0 !important;
+        box-shadow: none !important;
+        transform: none !important;
+        /* the resize grip would let you drag a maximized window around — no. */
+      }
+      .window.maximized .win-resize {
+        display: none;
+      }
+      /* a maximized window must not keep the open-animation transform */
+      .window.maximized {
+        animation: none;
+      }
+    </style>
+  </head>
+  <body>
+    <!-- ============ UEFI BOOT MANAGER ============ -->
+    <main id="uefi-boot-manager" class="uefi-boot-screen" role="dialog" aria-modal="true" aria-label="UEFI Boot Manager">
+      <header class="uefi-boot-topbar" aria-hidden="true">
+        <div class="uefi-boot-brandmark">
+          <span class="uefi-chip-logo">◇</span>
+          <div><strong>CodeShift <b>Bios</b></strong><small>WORKSTATION MAINBOARD · UEFI</small></div>
+        </div>
+        <div class="uefi-boot-fw">FIRMWARE <b>v2.60</b><i>SECURE BOOT: ENABLED</i></div>
+      </header>
+
+      <div class="uefi-boot-panel">
+        <div class="uefi-boot-panel-top">
+          <div class="uefi-brand-mark" aria-hidden="true"><span class="uefi-brand-name">CodeShift Bios</span><span>◆</span></div>
+          <span class="uefi-boot-mode-badge" aria-hidden="true">BOOT<br>SELECT</span>
+        </div>
+        <p class="uefi-kicker">SYSTEM FIRMWARE INTERFACE</p>
+        <h1>UEFI Boot Manager</h1>
+        <p class="uefi-boot-copy">Select an operating environment to continue.</p>
+
+        <div class="uefi-boot-options" role="listbox" aria-label="Boot options">
+          <button class="uefi-boot-choice is-selected" data-boot-option="windows" role="option" aria-selected="true">
+            <span class="uefi-choice-icon" aria-hidden="true">▣</span>
+            <span class="uefi-choice-text"><strong>Windows Web Version</strong><small>Default OS · Drive 1</small><small class="uefi-choice-media"><b>NVMe</b> SSD · 1 TB · GPT</small></span>
+            <span class="uefi-choice-enter">ENTER ↵</span>
+          </button>
+          <button class="uefi-boot-choice" data-boot-option="bios" role="option" aria-selected="false">
+            <span class="uefi-choice-icon" aria-hidden="true">⚙</span>
+            <span class="uefi-choice-text"><strong>BIOS / UEFI Setup</strong><small>Configure system firmware</small><small class="uefi-choice-media"><b>SYS</b> Onboard firmware · F2 / DEL</small></span>
+            <span class="uefi-choice-enter">ENTER ↵</span>
+          </button>
+        </div>
+
+        <div class="uefi-boot-progress" aria-hidden="true">
+          <div class="uefi-progress-head"><span><i></i>POST</span><span>MEMORY TRAINING · OK</span></div>
+          <div class="uefi-progress-track"><span></span></div>
+          <div class="uefi-progress-steps"><span>CPU</span><span>MEMORY</span><span>GRAPHICS</span><span>NVMe</span><span>USB</span></div>
+        </div>
+
+        <footer class="uefi-boot-footer">
+          <span><kbd>↑</kbd><kbd>↓</kbd> Select</span><span><kbd>ENTER</kbd> Confirm</span>
+          <span><kbd>F2</kbd> / <kbd>DEL</kbd> Setup</span>
+        </footer>
+      </div>
+
+      <div class="uefi-boot-build">UEFI BIOS v2.60 <span>·</span> Secure Boot enabled</div>
+    </main>
+
+    <!-- ============ UEFI BIOS UTILITY ============ -->
+    <section id="uefi-bios" class="uefi-bios hidden" role="dialog" aria-modal="true" aria-label="UEFI BIOS Utility">
+      <header class="bios-header">
+        <div class="bios-heading">
+          <span class="bios-emblem" aria-hidden="true">◆</span>
+          <div class="bios-heading-text">
+            <strong>UEFI BIOS Utility</strong>
+            <small>UEFI BIOS v2.60</small>
+            <span class="bios-mode-badge">EZ MODE <b>/</b> ADVANCED MODE</span>
+          </div>
+        </div>
+        <div class="bios-telemetry">
+          <span class="bios-tele" data-tele="cpu-cores"><i></i>CPU <b id="bios-hw-cores-pill">Detecting…</b></span>
+          <span class="bios-tele" data-tele="ram"><i></i>MEMORY <b id="bios-hw-memory-pill">Detecting…</b></span>
+          <span class="bios-tele" data-tele="gpu"><i></i><b id="bios-hw-gpu-pill">Detecting…</b></span>
+          <span class="bios-tele bios-tele-power" id="bios-power-pill" data-tele="power"><i></i>POWER <b id="bios-hw-power">Checking…</b></span>
+        </div>
+        <div class="bios-system-readouts">
+          <div class="bios-readout bios-date-readout"><span class="readout-label">SYSTEM DATE</span><strong id="bios-date-readout">--</strong></div>
+          <label class="bios-language">LANGUAGE<select id="bios-language" aria-label="BIOS language"><option value="English">English</option><option value="Arabic">Arabic</option></select></label>
+          <div class="bios-readout"><span class="readout-label">SYSTEM TIME</span><strong id="bios-clock">--:--:--</strong></div>
+          <div class="bios-readout"><span class="readout-label">DISPLAY</span><strong id="bios-hw-display-header">--</strong></div>
+          <div class="bios-readout"><span class="readout-label">PLATFORM</span><strong id="bios-hw-platform-header">--</strong></div>
+        </div>
+      </header>
+      <nav class="bios-tabs" role="tablist" aria-label="BIOS sections">
+        <button class="bios-tab active" id="bios-tab-main" role="tab" aria-selected="true" aria-controls="bios-panel-main" data-bios-tab="main">Main</button>
+        <button class="bios-tab" id="bios-tab-tweaker" role="tab" aria-selected="false" aria-controls="bios-panel-tweaker" data-bios-tab="tweaker">Ai Tweaker / Performance</button>
+        <button class="bios-tab" id="bios-tab-advanced" role="tab" aria-selected="false" aria-controls="bios-panel-advanced" data-bios-tab="advanced">Advanced</button>
+        <button class="bios-tab" id="bios-tab-boot" role="tab" aria-selected="false" aria-controls="bios-panel-boot" data-bios-tab="boot">Boot</button>
+        <button class="bios-tab" id="bios-tab-exit" role="tab" aria-selected="false" aria-controls="bios-panel-exit" data-bios-tab="exit">Exit</button>
+      </nav>
+      <div class="bios-workspace">
+        <aside class="bios-sidebar">
+          <span class="bios-side-title">SYSTEM STATUS</span>
+          <div class="bios-status-card"><span class="bios-status-dot"></span><div><strong id="bios-hw-status">System Ready</strong><small id="bios-hw-status-sub">Detecting hardware…</small></div></div>
+          <div class="bios-side-metrics">
+            <div class="bios-side-metric"><span>CPU</span><strong id="bios-hw-cpu">Detecting…</strong></div>
+            <div class="bios-side-metric"><span>MEMORY</span><strong id="bios-hw-memory-side">Detecting…</strong></div>
+            <div class="bios-side-metric"><span>GRAPHICS</span><strong id="bios-hw-gpu-side">Detecting…</strong></div>
+            <div class="bios-side-metric"><span>DISPLAY</span><strong id="bios-hw-display-side">Detecting…</strong></div>
+            <div class="bios-side-metric"><span>FIRMWARE</span><strong>UEFI · Secure Boot</strong></div>
+          </div>
+
+          <div class="bios-gauge-block">
+            <div class="bios-gauge-head"><span>LOGICAL PROCESSORS</span><b id="bios-hw-cores-gauge">--</b></div>
+            <div class="bios-gauge-foot"><span id="bios-hw-cores-foot">--</span></div>
+            <div class="bios-core-ticks" id="bios-core-segbar" aria-hidden="true"></div>
+          </div>
+          <div class="bios-gauge" data-gauge="storage">
+            <div class="bios-gauge-head"><span>VIRTUAL DISK</span><b id="bios-hw-storage">--</b></div>
+            <div class="bios-gauge-bar"><i id="bios-hw-storage-bar" style="width:0%"></i></div>
+            <div class="bios-gauge-foot"><span>BROWSER QUOTA</span><span id="bios-hw-storage-foot">--</span></div>
+          </div>
+
+          <span class="bios-side-title bios-side-title-sub">BOOT PRIORITY</span>
+          <ol class="bios-priority-stack" id="bios-priority-stack">
+            <li><span class="bios-priority-order">01</span><span class="bios-priority-name">Windows Web OS</span></li>
+            <li><span class="bios-priority-order">02</span><span class="bios-priority-name">UEFI USB</span></li>
+          </ol>
+
+          <div class="bios-side-hint"><kbd>←</kbd><kbd>→</kbd><span>Switch tabs</span><span class="bios-key-separator">·</span><kbd>F10</kbd><span>Save &amp; exit</span></div>
+        </aside>
+        <div class="bios-content">
+          <div class="bios-panel" id="bios-panel-main" role="tabpanel" aria-labelledby="bios-tab-main" data-bios-panel="main">
+            <div class="bios-panel-title"><div><span class="bios-section-index">01 / OVERVIEW</span><h2>System Information</h2></div><span class="bios-version-tag">UEFI BIOS v2.60</span></div>
+            <div class="bios-info-grid">
+              <div class="bios-info-card"><span>LOGICAL PROCESSORS</span><strong id="bios-hw-cores">Detecting…</strong><small id="bios-hw-cores-detail">navigator.hardwareConcurrency</small></div>
+              <div class="bios-info-card"><span>SYSTEM MEMORY</span><strong id="bios-hw-memory">Detecting…</strong><small id="bios-hw-memory-detail">navigator.deviceMemory</small></div>
+              <div class="bios-info-card"><span>GRAPHICS</span><strong id="bios-hw-gpu-card">Detecting…</strong><small id="bios-hw-gpu-card-detail">WEBGL_debug_renderer_info</small></div>
+              <div class="bios-info-card"><span>DISPLAY</span><strong id="bios-hw-display-card">Detecting…</strong><small id="bios-hw-display-card-detail">screen.width × screen.height</small></div>
+              <div class="bios-info-card"><span>PLATFORM</span><strong id="bios-hw-platform-card">Detecting…</strong><small id="bios-hw-platform-card-detail">navigator.userAgentData</small></div>
+              <div class="bios-info-card"><span>POWER SOURCE</span><strong id="bios-hw-power-card">Checking…</strong><small id="bios-hw-power-card-detail">navigator.getBattery()</small></div>
+              <div class="bios-info-card"><span>VIRTUAL DISK QUOTA</span><strong id="bios-hw-storage-card">Detecting…</strong><small id="bios-hw-storage-card-detail">navigator.storage.estimate()</small></div>
+              <div class="bios-info-card"><span>BOOT DEVICE</span><strong>Windows Web OS</strong><small>NVMe SSD · GPT · UEFI</small></div>
+            </div>
+
+            <div class="bios-dashboard">
+              <div class="bios-settings-block bios-monitor-block">
+                <div class="bios-block-heading"><h3>Hardware Monitor</h3><span>Live sensor telemetry</span></div>
+                <div class="bios-monitor-grid">
+                  <div class="bios-monitor-item" data-usage="cpu"><div class="bios-monitor-top"><span>Page Responsiveness</span><b data-usage-value>--</b></div><div class="bios-gauge-bar"><i data-usage-bar style="width:0%"></i></div><small data-usage-note>Samples main-thread frame time</small></div>
+                  <div class="bios-monitor-item" data-usage="memory"><div class="bios-monitor-top"><span>JS Heap Usage</span><b data-usage-value>--</b></div><div class="bios-gauge-bar"><i data-usage-bar style="width:0%"></i></div><small data-usage-note>performance.memory (Chromium only)</small></div>
+                  <div class="bios-monitor-item bios-monitor-item--gpu"><div class="bios-monitor-top"><span>Graphics Renderer</span></div><b class="bios-monitor-value" id="bios-hw-gpu-short">--</b><small data-hw-note id="bios-hw-gpu-driver">WebGL renderer</small></div>
+                  <div class="bios-monitor-item" data-hw="power"><div class="bios-monitor-top"><span>Battery</span><b data-hw-value id="bios-hw-battery">--</b></div><div class="bios-gauge-bar bios-gauge-bar--temp"><i id="bios-hw-battery-bar" style="width:0%"></i></div><small data-hw-note id="bios-hw-battery-note">navigator.getBattery()</small></div>
+                  <div class="bios-monitor-item bios-monitor-item--wide"><div class="bios-monitor-top"><span>Sensor limits</span><b>Browser-restricted</b></div><small>CPU temperature, fan RPM and core voltage are not exposed to web pages; these readings are intentionally not simulated.</small></div>
+                </div>
+              </div>
+              <div class="bios-settings-block bios-clock-block">
+                <div class="bios-block-heading"><h3>Date &amp; Time</h3><span>Local system clock</span></div>
+                <div class="bios-control-row bios-control-row--field"><label for="bios-date">System Date</label><span class="bios-input-wrap"><input id="bios-date" data-bios-setting="systemDate" type="date"><span class="bios-input-icon" aria-hidden="true">▦</span></span></div>
+                <div class="bios-control-row bios-control-row--field"><label for="bios-time">System Time</label><span class="bios-input-wrap"><input id="bios-time" data-bios-setting="systemTime" type="time" step="1"><span class="bios-input-icon" aria-hidden="true">◷</span></span></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="bios-panel hidden" id="bios-panel-tweaker" role="tabpanel" aria-labelledby="bios-tab-tweaker" data-bios-panel="tweaker">
+            <div class="bios-panel-title"><div><span class="bios-section-index">02 / PERFORMANCE</span><h2>Ai Tweaker</h2></div><span class="bios-version-tag">ADVANCED MODE</span></div>
+            <div class="bios-settings-block">
+              <div class="bios-block-heading"><h3>CPU Performance</h3><span>Changes are staged until saved</span></div>
+              <div class="bios-control-row"><label for="bios-overclock">CPU Overclocking</label><button class="bios-toggle" id="bios-overclock" data-bios-setting="overclock" role="switch" aria-checked="false"><span></span><b>Disabled</b></button></div>
+              <div class="bios-control-row bios-range-row"><label for="bios-cpu-ratio">CPU Ratio <output id="bios-cpu-ratio-value">32×</output></label><input id="bios-cpu-ratio" data-bios-setting="cpuRatio" type="range" min="24" max="55" value="32"><span class="bios-range-limits"><span>24×</span><span>55×</span></span></div>
+              <div class="bios-control-row"><label for="bios-xmp">XMP Profile</label><select id="bios-xmp" data-bios-setting="xmp"><option value="Disabled">Disabled</option><option value="XMP I">XMP I · DDR5-5600</option><option value="XMP II">XMP II · DDR5-6000</option></select></div>
+            </div>
+            <div class="bios-settings-block">
+              <div class="bios-block-heading"><h3>Fan Profile</h3><span>Chassis cooling preset</span></div>
+              <div class="bios-choice-group" role="group" aria-label="Fan profile">
+                <button class="bios-profile" data-bios-setting="fanProfile" data-value="Silent">◌ <span>Silent</span></button>
+                <button class="bios-profile is-active" data-bios-setting="fanProfile" data-value="Performance">◈ <span>Performance</span></button>
+                <button class="bios-profile" data-bios-setting="fanProfile" data-value="Turbo">⬆ <span>Turbo</span></button>
+              </div>
+            </div>
+          </div>
+
+          <div class="bios-panel hidden" id="bios-panel-advanced" role="tabpanel" aria-labelledby="bios-tab-advanced" data-bios-panel="advanced">
+            <div class="bios-panel-title"><div><span class="bios-section-index">03 / DEVICE CONFIGURATION</span><h2>Advanced</h2></div><span class="bios-version-tag">CHIPSET</span></div>
+            <div class="bios-settings-block">
+              <div class="bios-block-heading"><h3>USB Configuration</h3><span>Integrated peripherals</span></div>
+              <div class="bios-control-row"><label for="bios-usb">USB Controller</label><button class="bios-toggle is-on" id="bios-usb" data-bios-setting="usbController" role="switch" aria-checked="true"><span></span><b>Enabled</b></button></div>
+              <div class="bios-control-row"><label for="bios-usb-legacy">Legacy USB Support</label><button class="bios-toggle is-on" id="bios-usb-legacy" data-bios-setting="legacyUsb" role="switch" aria-checked="true"><span></span><b>Enabled</b></button></div>
+            </div>
+            <div class="bios-settings-block">
+              <div class="bios-block-heading"><h3>Onboard Devices</h3><span>Board-level controllers</span></div>
+              <div class="bios-control-row"><label for="bios-audio">Onboard Audio</label><button class="bios-toggle is-on" id="bios-audio" data-bios-setting="onboardAudio" role="switch" aria-checked="true"><span></span><b>Enabled</b></button></div>
+              <div class="bios-control-row"><label for="bios-graphics">Primary Graphics</label><select id="bios-graphics" data-bios-setting="graphics"><option value="Auto">Auto</option><option value="Integrated">Integrated Graphics</option><option value="PCIe">PCIe Graphics</option></select></div>
+            </div>
+          </div>
+
+          <div class="bios-panel hidden" id="bios-panel-boot" role="tabpanel" aria-labelledby="bios-tab-boot" data-bios-panel="boot">
+            <div class="bios-panel-title"><div><span class="bios-section-index">04 / STARTUP</span><h2>Boot Configuration</h2></div><span class="bios-version-tag">UEFI MODE</span></div>
+            <div class="bios-settings-block">
+              <div class="bios-block-heading"><h3>Boot Priority</h3><span>Select a device to move it to the top</span></div>
+              <div class="bios-boot-priority" id="bios-boot-priority">
+                <button class="bios-boot-device is-priority" data-boot-device="windows"><span class="bios-device-number">01</span><span class="bios-drive-badge"><span class="bios-drive-icon">▣</span></span><span><strong>Windows Web OS</strong><small>Drive 1 · NVMe SSD</small></span><span class="bios-priority-label">FIRST</span></button>
+                <button class="bios-boot-device" data-boot-device="usb"><span class="bios-device-number">02</span><span class="bios-drive-badge is-usb"><span class="bios-drive-icon">▤</span></span><span><strong>UEFI USB</strong><small>Drive 2 · Removable media</small></span><span class="bios-priority-label">SECOND</span></button>
+              </div>
+              <div class="bios-control-row"><label for="bios-fast-boot">Fast Boot</label><button class="bios-toggle is-on" id="bios-fast-boot" data-bios-setting="fastBoot" role="switch" aria-checked="true"><span></span><b>Enabled</b></button></div>
+            </div>
+          </div>
+
+          <div class="bios-panel hidden" id="bios-panel-exit" role="tabpanel" aria-labelledby="bios-tab-exit" data-bios-panel="exit">
+            <div class="bios-panel-title"><div><span class="bios-section-index">05 / FINISH</span><h2>Save &amp; Exit</h2></div><span class="bios-version-tag">EXIT OPTIONS</span></div>
+            <p class="bios-exit-copy">Review your configuration and choose how to continue.</p>
+            <div class="bios-exit-actions">
+              <button class="bios-action-button primary" data-bios-action="save-exit"><span>↻</span><span><strong>Save Changes &amp; Reset</strong><small>Save settings and boot Windows Web Version</small></span><kbd>F10</kbd></button>
+              <button class="bios-action-button" data-bios-action="discard"><span>⤺</span><span><strong>Discard Changes</strong><small>Restore the last saved configuration</small></span></button>
+              <div class="bios-override-heading">BOOT OVERRIDE <small>Boot once from a selected device</small></div>
+              <button class="bios-action-button" data-bios-action="boot-windows"><span>▣</span><span><strong>Windows Web OS</strong><small>Drive 1 · NVMe SSD</small></span><em class="bios-media-badge">NVMe</em></button>
+              <button class="bios-action-button" data-bios-action="boot-usb"><span>▤</span><span><strong>UEFI USB</strong><small>Drive 2 · Removable media</small></span><em class="bios-media-badge is-muted">USB</em></button>
+            </div>
+          </div>
+          <div class="bios-notice" id="bios-notice" role="status" aria-live="polite"></div>
+        </div>
+      </div>
+      <footer class="bios-footer">
+        <span class="bios-footer-keys"><kbd>↑</kbd><kbd>↓</kbd> Navigate <span class="bios-key-separator">·</span> <kbd>←</kbd><kbd>→</kbd> Tabs <span class="bios-key-separator">·</span> <kbd>Enter</kbd> Select <span class="bios-key-separator">·</span> <kbd>Esc</kbd> Back <span class="bios-key-separator">·</span> <kbd>F10</kbd> Save</span>
+        <span class="bios-footer-status" id="bios-hw-footer">POST COMPLETE · Hardware detection in progress…</span>
+        <button class="bios-save-exit" data-bios-action="save-exit">Save &amp; Exit <kbd>F10</kbd></button>
+      </footer>
+    </section>
+
+    <!-- ============ WINDOWS 11 BOOT SCREEN ============ -->
+    <div id="boot-screen" class="screen hidden" role="status" aria-label="Starting Windows">
+      <div class="boot-content">
+        <svg class="boot-logo" viewBox="0 0 52 52" aria-hidden="true">
+          <defs>
+            <filter id="windows-logo-glow" x="-35%" y="-35%" width="170%" height="170%">
+              <feGaussianBlur stdDeviation="2.2" result="glow" />
+              <feMerge><feMergeNode in="glow" /><feMergeNode in="SourceGraphic" /></feMerge>
+            </filter>
+          </defs>
+          <g fill="#168cff" filter="url(#windows-logo-glow)">
+            <rect x="3" y="3" width="21" height="21" rx="2.5" />
+            <rect x="28" y="3" width="21" height="21" rx="2.5" />
+            <rect x="3" y="28" width="21" height="21" rx="2.5" />
+            <rect x="28" y="28" width="21" height="21" rx="2.5" />
+          </g>
+        </svg>
+        <div class="boot-spinner fluent-spinner" aria-hidden="true"></div>
+        <div class="boot-status">Please wait...</div>
+        <div class="boot-power-prompt">Click anywhere to power on</div>
+      </div>
+    </div>
+
+    <!-- ============ OOBE SETUP WIZARD ============ -->
+    <!-- Shown once, after the boot screen, when win12web.oobeCompleted is not
+         "true". Three steps: welcome/region, profile, readiness. app.js owns
+         every transition; this markup only provides structure + hooks. -->
+    <section id="oobe" class="oobe hidden" role="dialog" aria-modal="true" aria-labelledby="oobe-title" aria-describedby="oobe-subtitle">
+      <div class="oobe-backdrop" aria-hidden="true"></div>
+
+      <div class="oobe-card" data-oobe-step="1">
+        <div class="oobe-progress" aria-hidden="true">
+          <span class="oobe-dot is-active" data-oobe-dot="1"></span>
+          <span class="oobe-dot" data-oobe-dot="2"></span>
+          <span class="oobe-dot" data-oobe-dot="3"></span>
+        </div>
+
+        <!-- Step 1 — welcome, region, language -->
+        <div class="oobe-step is-active" data-oobe-panel="1">
+          <header class="oobe-head">
+            <span class="oobe-badge">WINDOWS 12 · SETUP</span>
+            <h1 id="oobe-title">Welcome</h1>
+            <p id="oobe-subtitle">A few quick choices and your desktop is ready.</p>
+          </header>
+
+          <div class="oobe-fieldset">
+            <span class="oobe-legend" id="oobe-region-legend">Region</span>
+            <div class="oobe-grid" role="radiogroup" aria-labelledby="oobe-region-legend">
+              <button type="button" class="oobe-tile is-selected" role="radio" aria-checked="true" data-oobe-region="United States"><span class="oobe-tile-icon" aria-hidden="true">🌐</span><span class="oobe-tile-body"><strong>United States</strong><small>English (United States)</small></span></button>
+              <button type="button" class="oobe-tile" role="radio" aria-checked="false" data-oobe-region="United Kingdom"><span class="oobe-tile-icon" aria-hidden="true">🌐</span><span class="oobe-tile-body"><strong>United Kingdom</strong><small>English (United Kingdom)</small></span></button>
+              <button type="button" class="oobe-tile" role="radio" aria-checked="false" data-oobe-region="Saudi Arabia"><span class="oobe-tile-icon" aria-hidden="true">🌐</span><span class="oobe-tile-body"><strong>Saudi Arabia</strong><small>العربية · Arabic</small></span></button>
+              <button type="button" class="oobe-tile" role="radio" aria-checked="false" data-oobe-region="Jordan"><span class="oobe-tile-icon" aria-hidden="true">🌐</span><span class="oobe-tile-body"><strong>Jordan</strong><small>العربية · Arabic</small></span></button>
+            </div>
+          </div>
+
+          <div class="oobe-fieldset">
+            <span class="oobe-legend" id="oobe-lang-legend">Keyboard layout</span>
+            <div class="oobe-pills" role="radiogroup" aria-labelledby="oobe-lang-legend">
+              <button type="button" class="oobe-pill is-selected" role="radio" aria-checked="true" data-oobe-language="English">English</button>
+              <button type="button" class="oobe-pill" role="radio" aria-checked="false" data-oobe-language="Arabic">العربية</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Step 2 — profile name + accent + avatar -->
+        <div class="oobe-step" data-oobe-panel="2" hidden>
+          <header class="oobe-head">
+            <span class="oobe-badge">YOUR PROFILE</span>
+            <h1>Personalise your PC</h1>
+            <p>This name and colour are used across your desktop.</p>
+          </header>
+
+          <div class="oobe-preview">
+            <span class="oobe-avatar" id="oobe-preview-avatar" aria-hidden="true">A</span>
+            <div class="oobe-preview-text">
+              <strong id="oobe-preview-name">Local User</strong>
+              <small id="oobe-preview-sub">Administrator</small>
+            </div>
+          </div>
+
+          <div class="oobe-fieldset">
+            <label class="oobe-legend" for="oobe-name">Display name</label>
+            <input class="oobe-input" id="oobe-name" type="text" maxlength="32" autocomplete="off" spellcheck="false" placeholder="Enter your name">
+            <p class="oobe-hint" id="oobe-name-hint" role="status" aria-live="polite"></p>
+          </div>
+
+          <div class="oobe-fieldset">
+            <span class="oobe-legend" id="oobe-color-legend">Accent colour</span>
+            <div class="oobe-pills" role="radiogroup" aria-labelledby="oobe-color-legend">
+              <button type="button" class="oobe-swatch is-selected" role="radio" aria-checked="true" aria-label="Blue" title="Blue" data-oobe-color="#0a84ff"><span style="--swatch:#0a84ff"></span></button>
+              <button type="button" class="oobe-swatch" role="radio" aria-checked="false" aria-label="Violet" title="Violet" data-oobe-color="#8b5cf6"><span style="--swatch:#8b5cf6"></span></button>
+              <button type="button" class="oobe-swatch" role="radio" aria-checked="false" aria-label="Pink" title="Pink" data-oobe-color="#ec4899"><span style="--swatch:#ec4899"></span></button>
+              <button type="button" class="oobe-swatch" role="radio" aria-checked="false" aria-label="Red" title="Red" data-oobe-color="#ef4444"><span style="--swatch:#ef4444"></span></button>
+              <button type="button" class="oobe-swatch" role="radio" aria-checked="false" aria-label="Orange" title="Orange" data-oobe-color="#f97316"><span style="--swatch:#f97316"></span></button>
+              <button type="button" class="oobe-swatch" role="radio" aria-checked="false" aria-label="Amber" title="Amber" data-oobe-color="#f5b301"><span style="--swatch:#f5b301"></span></button>
+              <button type="button" class="oobe-swatch" role="radio" aria-checked="false" aria-label="Green" title="Green" data-oobe-color="#10b981"><span style="--swatch:#10b981"></span></button>
+              <button type="button" class="oobe-swatch" role="radio" aria-checked="false" aria-label="Graphite" title="Graphite" data-oobe-color="#8e8e93"><span style="--swatch:#8e8e93"></span></button>
+            </div>
+          </div>
+
+          <div class="oobe-fieldset">
+            <span class="oobe-legend" id="oobe-avatar-legend">Avatar</span>
+            <div class="oobe-pills" role="radiogroup" aria-labelledby="oobe-avatar-legend">
+              <button type="button" class="oobe-avatar-pill is-selected" role="radio" aria-checked="true" aria-label="Initials avatar" data-oobe-avatar="initials">Aa</button>
+              <button type="button" class="oobe-avatar-pill" role="radio" aria-checked="false" aria-label="Person avatar" data-oobe-avatar="person">👤</button>
+              <button type="button" class="oobe-avatar-pill" role="radio" aria-checked="false" aria-label="Star avatar" data-oobe-avatar="star">★</button>
+              <button type="button" class="oobe-avatar-pill" role="radio" aria-checked="false" aria-label="Laptop avatar" data-oobe-avatar="laptop">💻</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Step 3 — readiness -->
+        <div class="oobe-step oobe-step--loading" data-oobe-panel="3" hidden>
+          <div class="oobe-loader" aria-hidden="true"><span></span><span></span><span></span></div>
+          <header class="oobe-head oobe-head--center">
+            <h1>Getting things ready for you</h1>
+            <p id="oobe-status" role="status" aria-live="polite">Applying your preferences…</p>
+          </header>
+          <div class="oobe-loadbar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="oobe-progressbar"><i></i></div>
+          <ul class="oobe-tasks" id="oobe-tasks">
+            <li data-oobe-task="0"><span class="oobe-check" aria-hidden="true"></span>Personalising your profile</li>
+            <li data-oobe-task="1"><span class="oobe-check" aria-hidden="true"></span>Preparing the desktop</li>
+            <li data-oobe-task="2"><span class="oobe-check" aria-hidden="true"></span>Restoring your files</li>
+            <li data-oobe-task="3"><span class="oobe-check" aria-hidden="true"></span>Finishing up</li>
+          </ul>
+        </div>
+
+        <footer class="oobe-footer">
+          <button type="button" class="oobe-btn oobe-btn--ghost" id="oobe-back" hidden>Back</button>
+          <span class="oobe-footer-spacer"></span>
+          <button type="button" class="oobe-btn oobe-btn--primary" id="oobe-next">Continue</button>
+        </footer>
+      </div>
+    </section>
+
+    <!-- ============ DESKTOP ============ -->
+    <div id="desktop" class="screen hidden">
+      <!-- Desktop icons. Rendered by JS from the virtual file system,
+           so This PC, File Explorer, Google Chrome, Command Prompt,
+           Gemini AI, Snipping Tool, Notepad, Settings and Minecraft are
+           all present exactly once and any new item created here persists.
+           The read-only About_Developer.txt profile is auto-created on
+           boot and appears here as a text document shortcut. -->
+      <div id="desktop-icons"></div>
+
+      <!-- Desktop sticky notes. Spawned by the Sticky Notes app as free-
+           floating coloured cards that live directly on the desktop. -->
+      <div id="sticky-layer"></div>
+
+      <!-- Windows mount here -->
+      <!-- NOTE: no stacking context / clip here on purpose. A transformed or
+           filter'd ancestor would make descendants position:fixed resolve
+           against THIS box instead of the viewport, which is what used to
+           leave a gap above the taskbar on maximize. -->
+      <div id="window-layer"></div>
+
+      <!-- ============ COLLABORATION (multi-user desktop) ============ -->
+      <!-- Live remote pointer layer. Pointer-events:none so the cursors never
+           steal clicks from the desktop, windows or taskbar. -->
+      <div id="collab-layer" class="collab-layer" aria-hidden="true"></div>
+
+      <!-- "Live Session" pill. Collapsed it shows participant count; open it
+           to invite people, copy the link, or leave. Backed by PeerJS/WebRTC. -->
+      <div id="collab-bar" class="collab-bar" role="region" aria-label="Live co-op session">
+        <button class="collab-toggle" id="collab-toggle" type="button" title="Live session" aria-expanded="false" aria-controls="collab-panel">
+          <span class="collab-live-dot" aria-hidden="true"></span>
+          <span class="collab-toggle-label" id="collab-toggle-label">Live Session</span>
+          <span class="collab-count" id="collab-count" hidden>0</span>
+        </button>
+        <div class="collab-panel" id="collab-panel" role="dialog" aria-label="Session details">
+          <div class="collab-head">
+            <strong id="collab-title">Live Session</strong>
+            <button type="button" class="collab-close" id="collab-close" aria-label="Close">×</button>
+          </div>
+          <div class="collab-state" id="collab-state">Not in a session</div>
+          <div class="collab-avatars" id="collab-avatars"></div>
+          <label class="collab-field">
+            <span>Your name</span>
+            <input type="text" id="collab-name" maxlength="32" autocomplete="off" spellcheck="false" />
+          </label>
+          <div class="collab-link" id="collab-linkrow" hidden>
+            <input type="text" id="collab-link" readonly aria-label="Invite link" />
+          </div>
+          <div class="collab-actions">
+            <button type="button" class="collab-btn primary" id="collab-start">Start Live Session</button>
+            <button type="button" class="collab-btn" id="collab-copy" disabled>Copy Invite Link</button>
+            <button type="button" class="collab-btn danger hidden" id="collab-stop">Leave Session</button>
+          </div>
+          <p class="collab-hint" id="collab-hint">
+            Everyone who opens the invite link joins a direct peer-to-peer desktop — no server required.
+          </p>
+        </div>
+      </div>
+
+      <!-- ============ TASKBAR ============ -->
+      <!-- Taskbar height is the single source of truth for the maximized
+           window height: --taskbar-h. The <style> below keeps it in sync. -->
+      <div id="taskbar">
+        <div class="tb-left">
+          <button class="tb-widgets" id="tb-widgets" title="Widgets">
+            <svg viewBox="0 0 24 24" width="18" height="18">
+              <circle cx="12" cy="12" r="5" fill="#FFC24C" />
+              <g stroke="#FFC24C" stroke-width="2" stroke-linecap="round">
+                <path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M18.7 5.3l-2.1 2.1M7.4 16.6l-2.1 2.1" />
+              </g>
+            </svg>
+            <span class="tb-widgets-temp">31°C</span>
+            <span class="tb-widgets-desc">Clear</span>
+          </button>
+        </div>
+        <div class="tb-center">
+          <button class="tb-btn" id="start-btn" title="Start">
+            <svg viewBox="0 0 24 24" width="22" height="22">
+              <rect x="2" y="2" width="9" height="9" rx="1.5" fill="#4CC2FF" />
+              <rect x="13" y="2" width="9" height="9" rx="1.5" fill="#4CC2FF" />
+              <rect x="2" y="13" width="9" height="9" rx="1.5" fill="#4CC2FF" />
+              <rect
+                x="13"
+                y="13"
+                width="9"
+                height="9"
+                rx="1.5"
+                fill="#4CC2FF"
+              />
+            </svg>
+          </button>
+          <button class="tb-btn" id="tb-search" title="Search">
+            <svg
+              viewBox="0 0 24 24"
+              width="20"
+              height="20"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+            >
+              <circle cx="10" cy="10" r="7" />
+              <path d="M15.5 15.5 21 21" />
+            </svg>
+          </button>
+          <button class="tb-btn" id="tb-taskview" title="Task View">
+            <svg
+              viewBox="0 0 24 24"
+              width="20"
+              height="20"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+            >
+              <rect x="3" y="6" width="12" height="12" rx="2" />
+              <path d="M17 4h2a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-2" />
+            </svg>
+          </button>
+          <button
+            class="tb-btn app-launch"
+            data-app="explorer"
+            title="File Explorer"
+          >
+            <svg viewBox="0 0 24 24" width="20" height="20">
+              <path
+                fill="#FFC24C"
+                d="M2 6a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V6z"
+              />
+              <path
+                fill="#FFD580"
+                d="M2 9h18v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9z"
+              />
+            </svg>
+          </button>
+          <button class="tb-btn app-launch" data-app="chrome" title="Chrome">
+            <svg viewBox="0 0 48 48" width="20" height="20" role="img" aria-label="Google Chrome">
+              <path fill="#ea4335" d="M24 24 5 13A22 22 0 0 1 43 13Z" />
+              <path fill="#34a853" d="M24 24 5 13A22 22 0 0 0 24 46Z" />
+              <path fill="#fbbc05" d="M24 24 43 13A22 22 0 0 1 24 46Z" />
+              <circle cx="24" cy="24" r="12.7" fill="#fff" />
+              <circle cx="24" cy="24" r="10.1" fill="#4285f4" />
+            </svg>
+          </button>
+          <button class="tb-btn app-launch" data-app="gemini" title="Gemini">
+            <svg viewBox="0 0 48 48" width="20" height="20" role="img" aria-label="Gemini">
+              <defs>
+                <linearGradient id="gemini-tb" x1="0" y1="1" x2="1" y2="0">
+                  <stop offset="0" stop-color="#4285f4" />
+                  <stop offset="0.5" stop-color="#9b72cb" />
+                  <stop offset="1" stop-color="#d96570" />
+                </linearGradient>
+              </defs>
+              <path fill="url(#gemini-tb)" d="M24 4c.6 8.4 3.4 13.6 7.8 16.2C34.6 21.9 39 23.4 44 24c-5 .6-9.4 2.1-12.2 3.8C27.4 30.4 24.6 35.6 24 44c-.6-8.4-3.4-13.6-7.8-16.2C13.4 26.1 9 24.6 4 24c5-.6 9.4-2.1 12.2-3.8C20.6 17.6 23.4 12.4 24 4z" />
+            </svg>
+          </button>
+          <button class="tb-btn app-launch" data-app="snipping" title="Snipping Tool">
+            <svg viewBox="0 0 48 48" width="20" height="20" role="img" aria-label="Snipping Tool">
+              <rect x="5" y="7" width="38" height="30" rx="3" fill="#f3f6fb" stroke="#4a90d9" stroke-width="2" stroke-dasharray="5 3.5" />
+              <circle cx="17" cy="32" r="5" fill="none" stroke="#e05b6a" stroke-width="2.4" />
+              <circle cx="31" cy="32" r="5" fill="none" stroke="#e05b6a" stroke-width="2.4" />
+              <path d="M20.5 28 32 9M27.5 28 16 9" fill="none" stroke="#6b7c8f" stroke-width="2.4" stroke-linecap="round" />
+            </svg>
+          </button>
+          <button
+            class="tb-btn app-launch"
+            data-app="taskmanager"
+            title="Task Manager"
+          >
+            <svg viewBox="0 0 24 24" width="20" height="20">
+              <path
+                fill="#4CC2FF"
+                d="M4 20V10h4v10H4zm6 0V4h4v16h-4zm6 0v-7h4v7h-4z"
+              />
+            </svg>
+          </button>
+          <button
+            class="tb-btn app-launch"
+            data-app="terminal"
+            title="Command Prompt"
+          >
+            <svg viewBox="0 0 24 24" width="20" height="20">
+              <rect x="2" y="3" width="20" height="18" rx="3" fill="#1F1F1F" />
+              <path
+                d="M6 8l4 4-4 4"
+                stroke="#fff"
+                stroke-width="2"
+                fill="none"
+                stroke-linecap="round"
+              />
+              <path
+                d="M12 16h6"
+                stroke="#fff"
+                stroke-width="2"
+                stroke-linecap="round"
+              />
+            </svg>
+          </button>
+          <button
+            class="tb-btn app-launch"
+            data-app="settings"
+            title="Settings"
+          >
+            <svg viewBox="0 0 24 24" width="20" height="20">
+              <circle cx="12" cy="12" r="4" fill="none" stroke="#3B7DD8" stroke-width="2" />
+              <path
+                d="M19.4 13a7.9 7.9 0 0 0 0-2l2-1.5-2-3.5-2.4 1a8 8 0 0 0-1.7-1L15 3.5h-6L8.7 6a8 8 0 0 0-1.7 1l-2.4-1-2 3.5L4.6 11a7.9 7.9 0 0 0 0 2l-2 1.5 2 3.5 2.4-1c.5.4 1.1.7 1.7 1l.3 2.5h6l.3-2.5c.6-.3 1.2-.6 1.7-1l2.4 1 2-3.5-2-1.5z"
+                fill="none"
+                stroke="#3B7DD8"
+                stroke-width="1.8"
+                stroke-linejoin="round"
+              />
+            </svg>
+          </button>
+        </div>
+        <div class="tb-right">
+          <button class="tray-btn" id="tray-hidden" title="Hidden Icons">
+            <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M6 14l6-6 6 6" />
+            </svg>
+          </button>
+          <!-- Hardware: Web Bluetooth status (opens Hardware & Device Manager
+               on the Bluetooth page) and the live Web Battery pill. -->
+          <button class="tray-btn tray-bluetooth" id="tray-bluetooth" title="Bluetooth &amp; devices" aria-label="Bluetooth and devices">
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M7 7.5 17 16.5l-5 4V3.5l5 4L7 16.5" />
+            </svg>
+          </button>
+          <button class="tray-btn tray-battery" id="tray-battery" title="Battery" aria-label="Battery status">
+            <span class="tray-battery-body" aria-hidden="true"><span class="tray-battery-fill"></span></span>            <svg class="tray-battery-bolt" viewBox="0 0 24 24" width="9" height="9" fill="currentColor" aria-hidden="true"><path d="M13 2 4 14h6l-1 8 9-12h-6z" /></svg>
+            <span class="tray-battery-level">—</span>
+          </button>
+          <button class="tray-btn" id="quick-settings" title="Network, Sound, Battery">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor">
+              <path d="M12 19.2 2.5 8.6C5.2 6.2 8.4 5 12 5s6.8 1.2 9.5 3.6L12 19.2z" />
+            </svg>
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor">
+              <path d="M4 9v6h4l5 5V4L8 9H4z" />
+              <path d="M16 8.5a5 5 0 0 1 0 7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+            </svg>
+            <svg viewBox="0 0 24 24" width="18" height="18">
+              <rect x="2.5" y="8" width="16" height="9" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.4" />
+              <path d="M19.5 10.5v4a2.2 2.2 0 0 0 0-4z" fill="currentColor" />
+              <rect x="4" y="9.5" width="11" height="6" fill="currentColor" />
+            </svg>
+          </button>
+          <button class="tray-clock" id="tray-clock">
+            <div id="tb-time">12:00 PM</div>
+            <div id="tb-date">1/1/2026</div>
+          </button>
+          <button class="tray-btn" id="notif-btn" title="Notifications">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M18 8a6 6 0 1 0-12 0c0 7-2.5 8.5-2.5 8.5h17S18 15 18 8z" />
+              <path d="M10.3 20a2 2 0 0 0 3.4 0" />
+            </svg>
+          </button>
+          <button class="show-desktop" id="show-desktop" title="Show Desktop"></button>
+        </div>
+      </div>
+      <div id="jump-list" class="jump-list hidden" role="menu" aria-hidden="true"></div>
+
+      <!-- ============ START MENU ============ -->
+      <div id="start-menu" class="popup hidden">
+        <div class="sm-search">
+          <input
+            type="text"
+            placeholder="Type here to search"
+            id="sm-search-input"
+          />
+        </div>
+        <div class="sm-section-label">Pinned</div>
+        <div class="sm-pinned" id="sm-pinned"></div>
+        <div class="sm-section-label">Recommended</div>
+        <div class="sm-recommended" id="sm-recommended"></div>
+        <div class="sm-footer">
+          <div class="sm-user">
+            <div class="avatar sm-avatar"></div>
+            <span>Local User</span>
+          </div>
+          <div class="sm-brand">Windows 12 Web</div>
+          <button class="sm-power" id="power-btn" type="button" title="Power" aria-haspopup="menu" aria-expanded="false">
+            <svg
+              viewBox="0 0 24 24"
+              width="18"
+              height="18"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+            >
+              <path d="M12 3v8" />
+              <path d="M6.5 6.5a8 8 0 1 0 11 0" />
+            </svg>
+          </button>
+          <div id="power-menu" class="power-menu hidden" role="menu" aria-label="Power options">
+            <button type="button" class="pm-item" role="menuitem" data-action="lock"><span class="pm-icon" data-power-icon="lock" aria-hidden="true"></span><span>Lock</span></button>
+            <button type="button" class="pm-item" role="menuitem" data-action="sleep"><span class="pm-icon" data-power-icon="sleep" aria-hidden="true"></span><span>Sleep</span></button>
+            <button type="button" class="pm-item" role="menuitem" data-action="restart"><span class="pm-icon" data-power-icon="restart" aria-hidden="true"></span><span>Restart</span></button>
+            <button type="button" class="pm-item" role="menuitem" data-action="shutdown"><span class="pm-icon" data-power-icon="power" aria-hidden="true"></span><span>Shut Down</span></button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Quick Settings popup -->
+      <div id="quick-panel" class="popup hidden">
+        <div class="qs-grid" id="qs-grid">
+          <button class="qs-btn active" data-toggle="wifi" title="Wi-Fi">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><path d="M12 19.2 2.5 8.6C5.2 6.2 8.4 5 12 5s6.8 1.2 9.5 3.6L12 19.2z"/></svg>
+            <span>Wi-Fi</span>
+          </button>
+          <button class="qs-btn" data-toggle="bluetooth" title="Bluetooth">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 7l10 10-5 4V3l5 4L7 17"/></svg>
+            <span>Bluetooth</span>
+          </button>
+          <button class="qs-btn" data-toggle="airplane" title="Airplane mode">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><path d="M12 2 4 20h2.4l1.7-4h9.8l1.7 4H22L14 2h-2z"/></svg>
+            <span>Airplane mode</span>
+          </button>
+          <button class="qs-btn" data-toggle="saver" title="Battery saver">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="3" y="8" width="16" height="9" rx="1.5"/><path d="M20 10.5v4" stroke-linecap="round"/><path d="M10 10l-2 3h3l-2 3" fill="currentColor" stroke="none"/></svg>
+            <span>Battery saver</span>
+          </button>
+          <button class="qs-btn" data-toggle="night" title="Night light">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4 8.5 8.5 0 1 0 20 14.5z"/></svg>
+            <span>Night light</span>
+          </button>
+          <button class="qs-btn" data-toggle="access" title="Accessibility">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="5" r="2"/><path d="M5 9h14M12 9v11M12 13l-4 7M12 13l4 7"/></svg>
+            <span>Accessibility</span>
+          </button>
+          <!-- Windows 11 "Dark mode" quick toggle. The icon mirrors the
+               active theme: a sun in Light, a crescent moon in Dark. -->
+          <button class="qs-btn qs-theme" id="qs-theme" data-toggle="theme" title="Toggle Dark mode"
+            aria-pressed="false">
+            <span class="qs-theme-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+                <circle class="qs-theme-sun" cx="12" cy="12" r="4.2"/>
+                <g class="qs-theme-rays"><path d="M12 2.6v2.4M12 19v2.4M2.6 12h2.4M19 12h2.4M5.4 5.4l1.7 1.7M16.9 16.9l1.7 1.7M18.6 5.4l-1.7 1.7M7.1 16.9l-1.7 1.7"/></g>
+                <path class="qs-theme-moon" d="M20.5 14.6A8.6 8.6 0 0 1 9.4 3.5a8.6 8.6 0 1 0 11.1 11.1z"/>
+              </svg>
+            </span>
+            <span>Dark mode</span>
+          </button>
+        </div>
+        <div class="qs-slider">
+          <span class="qs-ico qs-brightness-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" focusable="false">
+              <circle cx="12" cy="12" r="4" />
+              <path d="M12 2v2m0 16v2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42M2 12h2m16 0h2M4.93 19.07l1.42-1.42m11.3-11.3 1.42-1.42" />
+            </svg>
+          </span>
+          <input type="range" id="qs-brightness" min="20" max="100" value="80" />
+          <span class="qs-val" id="qs-brightness-val">80%</span>
+        </div>
+        <div class="qs-slider">
+          <span class="qs-ico">🔊</span>
+          <input type="range" id="qs-volume" min="0" max="100" value="60" />
+          <span class="qs-val" id="qs-volume-val">60%</span>
+        </div>
+        <div class="qs-footer"><span id="qs-battery">windows 11 WebV • Battery 92%</span></div>
+        <div class="qs-theme-hint" id="qs-theme-hint">Theme: Windows Light</div>
+      </div>
+
+      <!-- Power menu is anchored inside the Start menu footer above. -->
+
+      <!-- Debug build tag; also lets CSS target a desktop refresh. -->
+      <div id="ctx-menu" class="ctx-menu hidden" role="menu" aria-hidden="true"></div>
+
+      <!-- Windows 11 Snap Layouts flyout: shown when the pointer rests on
+           any window's Maximize button. Layouts are built by app.js. -->
+      <div id="snap-layouts" class="snap-layouts hidden" role="menu" aria-hidden="true">
+        <div class="snap-grid"></div>
+      </div>
+
+      <!-- Drag-to-snap edge preview: a translucent overlay that shows where
+           a window will land when dropped against a screen edge. -->
+      <div id="snap-preview" class="snap-preview hidden" aria-hidden="true"></div>
+
+      <!-- Hidden file input driving File Explorer's "Upload File" button. -->
+      <input
+        type="file"
+        id="fs-upload-input"
+        class="fs-upload-input"
+        multiple
+        accept=".txt,.md,.log,.csv,.ini,.json,.png,.jpg,.jpeg,.gif,.webp,.bmp,.svg,.mp3,.wav,.m4a,.ogg,.mp4,.webm,.mov,.avi"
+        aria-hidden="true"
+        tabindex="-1"
+      />
+
+      <!-- ============ WIDGETS BOARD ============ -->
+      <!-- Sliding translucent acrylic panel toggled by the taskbar Widgets
+           button. Contents (To-Do, Clock, Sticky notes) are built by app.js. -->
+      <aside id="widgets-panel" class="widgets-panel hidden" aria-hidden="true" aria-label="Widgets">
+        <div class="wg-head">
+          <strong>Widgets</strong>
+          <button class="wg-close" id="wg-close" title="Close widgets" aria-label="Close widgets">×</button>
+        </div>
+        <div class="wg-body" id="wg-body"></div>
+      </aside>
+      <div id="widgets-scrim" class="widgets-scrim hidden"></div>
+
+      <!-- Calendar flyout (taskbar clock) -->
+      <div id="calendar-panel" class="popup hidden">
+        <div class="cal-head">
+          <button class="cal-nav" id="cal-prev" title="Previous month">‹</button>
+          <div class="cal-title" id="cal-title">Month</div>
+          <button class="cal-nav" id="cal-next" title="Next month">›</button>
+        </div>
+        <div class="cal-dow">
+          <span>Su</span><span>Mo</span><span>Tu</span><span>We</span><span>Th</span><span>Fr</span><span>Sa</span>
+        </div>
+        <div class="cal-grid" id="cal-grid"></div>
+        <div class="cal-foot">
+          <div id="cal-today">Today</div>
+          <div class="cal-clock" id="cal-clock">--:--</div>
+        </div>
+      </div>
+
+      <!-- Notification centre (bell) -->
+      <div id="notif-panel" class="popup hidden">
+        <div class="np-head">Notifications</div>
+        <div class="np-empty" id="np-list">No new notifications</div>
+        <div class="np-head">Calendar</div>
+        <div class="np-agenda" id="np-agenda">Nothing scheduled for today</div>
+      </div>
+    </div>
+
+    <!-- ============ LOCK SCREEN (acrylic) ============ -->
+    <!-- A sleek Windows 11 lock screen: the desktop wallpaper blurred behind
+         a frosted acrylic sheet, a big live clock + date, and a click/swipe-up
+         affordance. Shown by the Power menu's "Lock" action. -->
+    <div id="lock-screen" class="lock-screen hidden" role="dialog" aria-modal="true" aria-label="Lock screen">
+      <div class="lock-bg" aria-hidden="true"></div>
+      <div class="lock-sheet">
+        <div class="lock-time" id="lock-time">12:00</div>
+        <div class="lock-date" id="lock-date">Monday, January 1</div>
+        <div class="lock-hint">
+          <div class="lock-user">
+            <div class="avatar lock-avatar"></div>
+            <span><strong>Local User</strong><small>Welcome</small></span>
+          </div>
+          <div class="lock-swipe" id="lock-swipe" role="button" tabindex="0" aria-label="Swipe up to unlock">
+            <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 15l6-6 6 6"/></svg>
+            <span>Click or swipe up to unlock</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ============ BLUE SCREEN OF DEATH ============ -->
+    <!-- Mounted by app.js when a critical process is ended from Task
+         Manager. Recovered through the Restart button (or any key). -->
+    <div id="bsod" class="bsod hidden" role="alertdialog" aria-modal="true" aria-labelledby="bsod-title">
+      <div class="bsod-inner">
+        <div class="bsod-face" aria-hidden="true">:(</div>
+        <h1 class="bsod-title" id="bsod-title">Your PC ran into a problem and needs to restart.</h1>
+        <p class="bsod-copy">We're just collecting some error info, and then we'll restart for you.</p>
+        <div class="bsod-progress"><span id="bsod-percent">0</span>% complete</div>
+        <div class="bsod-qr" aria-hidden="true"></div>
+        <div class="bsod-meta">
+          <p id="bsod-message">Stop code: CRITICAL_PROCESS_DIED</p>
+          <p>What failed: <b id="bsod-failed">explorer.exe</b></p>
+        </div>
+        <button type="button" class="bsod-restart" id="bsod-restart">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.6-6.4"/><path d="M21 3v6h-6"/></svg>
+          Restart now
+        </button>
+      </div>
+    </div>
+
+    <!-- ============ LIVE SYSTEM TOASTS ============ -->
+    <!-- Floating notification stack anchored to the bottom-right
+         taskbar tray. Populated by the toast engine in app.js. -->
+    <div id="toast-host" class="toast-host" aria-live="polite" aria-atomic="false"></div>
+
+    <!-- Surface any script failure instead of dying silently. -->
+    <script>
+      addEventListener("error", (e) =>
+        console.warn("windows 11 WebV – script error:", e.message, e.filename, e.lineno),
+      );
+      addEventListener("unhandledrejection", (e) =>
+        console.warn("windows 11 WebV – unhandled rejection:", e.reason),
+      );
+
+      /* ------------------------------------------------------------
+         MAXIMIZE GEOMETRY
+         1) Keep --taskbar-h equal to the taskbar's real rendered height,
+            so `height: calc(100vh - var(--taskbar-h))` never leaves a
+            gap above the dock and never overshoots under it.
+         2) Mark taskbar buttons for MINIMIZED apps too, so an app that is
+            open but minimized still keeps a visible pill (Windows 11
+            shows a dimmed pill for minimized, a long accent pill for
+            the focused window).
+         Safe to run before style.css/app.js: it only defines helpers. */
+      (() => {
+        const root = document.documentElement;
+        const FALLBACK_H = 48;
+
+        /* The taskbar lives inside #desktop, which starts as `.hidden`
+           (display:none). Measuring it then returns 0 — and latching 0
+           makes a maximized window 100vh tall, so it slides 48px UNDER
+           the taskbar. Ignore any non-positive measurement and keep the
+           last good value instead. */
+        function syncTaskbarHeight() {
+          const tb = document.getElementById("taskbar");
+          if (!tb) return;
+          const h = Math.round(tb.getBoundingClientRect().height);
+          if (h > 0) root.style.setProperty("--taskbar-h", h + "px");
+        }
+
+        function taskbarHeight() {
+          const tb = document.getElementById("taskbar");
+          const h = tb ? Math.round(tb.getBoundingClientRect().height) : 0;
+          if (h > 0) return h;
+          return parseFloat(
+            getComputedStyle(root).getPropertyValue("--taskbar-h"),
+          ) || FALLBACK_H;
+        }
+
+        function syncTaskbarPills() {
+          document.querySelectorAll(".app-launch").forEach((btn) => {
+            const win = document.querySelector(
+              `.window[data-app="${btn.dataset.app}"]`,
+            );
+            btn.classList.toggle("running", !!win);
+            btn.classList.toggle(
+              "minimized",
+              !!(win && win.classList.contains("minimized")),
+            );
+          });
+        }
+
+        window.syncShellGeometry = () => {
+          syncTaskbarHeight();
+          syncTaskbarPills();
+        };
+
+        // Exposed for app.js: the resize handler calls this so a maximized
+        // window always matches the live taskbar height.
+        window.__syncTaskbarHeight = syncTaskbarHeight;
+        window.__syncTaskbarPills = syncTaskbarPills;
+        window.__taskbarHeight = taskbarHeight;
+
+        /* The taskbar is only measurable once #desktop is revealed, so
+           retry on the next frames in addition to the load/resize hooks. */
+        syncTaskbarHeight();
+        requestAnimationFrame(() => {
+          syncTaskbarHeight();
+          requestAnimationFrame(syncTaskbarHeight);
+        });
+        addEventListener("load", syncTaskbarHeight);
+        addEventListener("resize", syncTaskbarHeight);
+        setTimeout(syncTaskbarHeight, 300);
+
+        /* Re-sync the moment the desktop actually becomes visible: watch
+           the class attribute rather than guessing a delay. */
+        const desktop = document.getElementById("desktop");
+        if (desktop && typeof MutationObserver === "function") {
+          new MutationObserver(syncTaskbarHeight).observe(desktop, {
+            attributes: true,
+            attributeFilter: ["class"],
+          });
+        }
+      })();
+    </script>
+    <!-- ============ CO-OP DESKTOP (PeerJS / WebRTC) ============ -->
+    <!-- PeerJS must be defined BEFORE app.js. The bundled local copy is
+         loaded synchronously and only used when it actually defines
+         window.Peer; a missing/blocked local file therefore never stops the
+         shell, and the CDN copy is then fetched on demand by loadPeerJS()
+         (or by this tag, whichever happens first). -->
+    <script src="peerjs.min.js"></script>
+    <script>
+      if (typeof window.Peer !== "function") {
+        document.write('<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"><\/script>');
+      }
+    </script>
+
+    <!-- Shell controller. Runs after the geometry helper above and after
+         PeerJS, so every global it exposes (launchApp, shellCoop, …) exists
+         by the time the page finishes parsing. -->
+    <script src="app.js" defer></script>
+  </body>
+</html>
