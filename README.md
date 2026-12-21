@@ -86,6 +86,19 @@ Then open `http://localhost:3000` (or the port printed in your terminal).
 
 ---
 
+## 💻 System Info
+
+```ansi
+[2;34m        ████████  ████████        [0m  [1;36mAli@CodeShift-OS[0m
+[2;34m        ████████  ████████        [0m  ------------------
+[2;34m        ████████  ████████        [0m  [1;34mOS:[0m Windows 12 Web v1.0
+[2;34m                                  [0m  [1;34mKernel:[0m Vanilla JS / HTML5 / CSS3
+[2;34m        ████████  ████████        [0m  [1;34mBIOS:[0m CodeShift Aptio Legacy
+[2;34m        ████████  ████████        [0m  [1;34mShell:[0m cmd.exe (Web Emulated)
+[2;34m        ████████  ████████        [0m  [1;34mVFS:[0m OsStorage (Dual-Mode)
+```
+
+
 ## 👨‍💻 Author
 
 Developed by **Ali Iyad Durra** — **CodeShift Studio**
