@@ -1,9 +1,5 @@
 # Windows-12-Web
 Windows 12 Web — A full desktop OS simulation inside the browser built with pure HTML, CSS &amp; Vanilla JS. Features Legacy CodeShift BIOS, OsStorage VFS, Gemini AI OS control, Task Manager with BSOD, and P2P collaboration.
-<p align="center">
-  <img src="assets/banner.jpeg" width="96" alt="Windows 12 Web Logo" />
-</p>
-
 <h1 align="center">Windows 12 Web</h1>
 
 <p align="center">
@@ -20,15 +16,14 @@ Windows 12 Web — A full desktop OS simulation inside the browser built with pu
 <p align="center">
   <img src="https://img.shields.io/badge/release-v1.0-111827?style=flat-square" alt="Release" />
   <img src="https://img.shields.io/badge/stack-HTML%20%7C%20CSS%20%7C%20JS-1f2937?style=flat-square" alt="Tech Stack" />
-  <img src="https://img.shields.io/badge/AI-Gemini%20OS%20Control-0f172a?style=flat-square" alt="AI" />
-  <br />
   <img src="https://img.shields.io/badge/storage-OsStorage%20VFS-1e293b?style=flat-square" alt="Storage" />
+  <br />
   <img src="https://img.shields.io/badge/studio-CodeShift%20Studio-0078D4?style=flat-square" alt="Studio" />
   <img src="https://img.shields.io/badge/hosting-Cloudflare%20Pages-F38020?style=flat-square" alt="Hosting" />
 </p>
 
 <p align="center">
-  <img src="assets/banner.png" width="100%" alt="Windows 12 Web Preview" />
+  <img src="assets/banner.jpeg" width="100%" style="max-height: 460px; object-fit: cover; border-radius: 10px;" alt="Windows 12 Web Preview" />
 </p>
 
 ---
@@ -98,3 +93,4 @@ Developed by **Ali Iyad Durra** — **CodeShift Studio**
 ---
 
 > “When I first started this project, only God and I knew what was written here. A year later, only God knows what's going on in this code.” 😄
+
