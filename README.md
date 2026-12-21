@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <a href="https://win12os.pages.dev">Live Demo</a> ·
+  <a href="https://windows12os.pages.dev">Live Demo</a> ·
   <a href="#-key-features">Features</a> ·
   <a href="#-getting-started">Getting Started</a> ·
   <a href="#-project-structure">Structure</a>
